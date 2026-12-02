@@ -37,7 +37,7 @@
   .idx.tl{top:3.2%;left:3.6%}
   .idx.br{bottom:3.2%;right:3.6%;transform:rotate(180deg)}
 
-  .pips{position:absolute;inset:14% 19% 14% 19%}
+  .pips{position:absolute;inset:15% 27% 15% 27%}
   .pip{position:absolute;transform:translate(-50%,-50%);line-height:1}
   .pip.f{transform:translate(-50%,-50%) rotate(180deg)}
 
@@ -103,10 +103,10 @@ var W=0, H=0, cardW=0, cardH=0, dpr=1, spacing=0, STEP=60;
 /* ============ dibujo de carta ============ */
 function paintCard(el, rIdx, suitKey){
   var su = SUITS[suitKey], rk = RANKS[rIdx], html = '';
-  html += '<div class="idx tl" style="color:'+su.c+'"><span class="r" style="font-size:.105em">'+rk
-       +  '</span><span class="s" style="font-size:.082em">'+su.g+'</span></div>'
-       +  '<div class="idx br" style="color:'+su.c+'"><span class="r" style="font-size:.105em">'+rk
-       +  '</span><span class="s" style="font-size:.082em">'+su.g+'</span></div>';
+  html += '<div class="idx tl" style="color:'+su.c+'"><span class="r" style="font-size:.094em">'+rk
+       +  '</span><span class="s" style="font-size:.072em">'+su.g+'</span></div>'
+       +  '<div class="idx br" style="color:'+su.c+'"><span class="r" style="font-size:.094em">'+rk
+       +  '</span><span class="s" style="font-size:.072em">'+su.g+'</span></div>';
 
   if (rk === 'A'){
     html += '<div class="ace"><span style="font-size:.30em;color:'+su.c+'">'+su.g+'</span></div>';
