@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Poker Deck">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Poker Deck</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  html,body{width:100%;height:100%;overflow:hidden;background:#000;overscroll-behavior:none;position:fixed;inset:0}
+  #stage{position:fixed;inset:0;touch-action:none;background:#000;overflow:hidden}
+
+  #deck{position:absolute;inset:0}
+  #deck.off{display:none}
+  .slot{position:absolute;left:50%;top:50%;will-change:transform,opacity;transform-origin:50% 50%}
+
+  #single{position:absolute;inset:0;display:none;align-items:center;justify-content:center}
+  #single.on{display:flex}
+
+  .card{
+    position:relative;background:#fbfaf7;border-radius:5.2%/3.7%;
+    box-shadow:0 12px 30px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.35), 0 0 0 1px rgba(0,0,0,.14);
+    font-family:"Times New Roman",Georgia,serif;overflow:hidden;
+  }
+  .card::after{content:"";position:absolute;inset:3.2%;border-radius:3%/2.2%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.07);pointer-events:none}
+
+  .idx{position:absolute;display:flex;flex-direction:column;align-items:center;line-height:.9;font-weight:600}
+  .idx .r{letter-spacing:-.02em}
+  .idx .s{margin-top:.06em}
+  .idx.tl{top:3.2%;left:3.6%}
+  .idx.br{bottom:3.2%;right:3.6%;transform:rotate(180deg)}
+
+  .pips{position:absolute;inset:14% 19% 14% 19%}
+  .pip{position:absolute;transform:translate(-50%,-50%);line-height:1}
+  .pip.f{transform:translate(-50%,-50%) rotate(180deg)}
+
+  .court{position:absolute;inset:14% 16% 14% 16%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.04em}
+  .court .L{font-weight:600;line-height:.88;letter-spacing:-.03em}
+  .court .G{line-height:1}
+  .ace{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+
+  #scratch{position:absolute;inset:0;width:100%;height:100%;display:none}
+  #scratch.on{display:block}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="deck"></div>
+  <div id="single"><div class="card" id="card"></div></div>
+  <canvas id="scratch"></canvas>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============ datos ============ */
+var RANKS = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+var SUITS = {
+  S:{g:'♠︎', c:'#17171a'},
+  H:{g:'♥︎', c:'#c8102e'},
+  D:{g:'♦︎', c:'#c8102e'},
+  C:{g:'♣︎', c:'#17171a'}
+};
+/* arranca en A de corazones; a la derecha trebol, a la izquierda picas,
+   y diamantes mas alla en ambos sentidos: los colores quedan alternados */
+var ORDER = ['H','C','D','S'];
+
+var PIPS = {
+  '2' :[[50,0,0],[50,100,1]],
+  '3' :[[50,0,0],[50,50,0],[50,100,1]],
+  '4' :[[0,0,0],[100,0,0],[0,100,1],[100,100,1]],
+  '5' :[[0,0,0],[100,0,0],[50,50,0],[0,100,1],[100,100,1]],
+  '6' :[[0,0,0],[100,0,0],[0,50,0],[100,50,0],[0,100,1],[100,100,1]],
+  '7' :[[0,0,0],[100,0,0],[50,25,0],[0,50,0],[100,50,0],[0,100,1],[100,100,1]],
+  '8' :[[0,0,0],[100,0,0],[50,25,0],[0,50,0],[100,50,0],[50,75,1],[0,100,1],[100,100,1]],
+  '9' :[[0,0,0],[100,0,0],[0,33,0],[100,33,0],[50,50,0],[0,67,1],[100,67,1],[0,100,1],[100,100,1]],
+  '10':[[0,0,0],[100,0,0],[50,16.5,0],[0,33,0],[100,33,0],[0,67,1],[100,67,1],[50,83.5,1],[0,100,1],[100,100,1]]
+};
+
+var deck = [];
+for (var s=0; s<ORDER.length; s++)
+  for (var r=0; r<13; r++) deck.push({r:r, s:ORDER[s]});
+var N = deck.length;
+
+/* ============ elementos ============ */
+var stage  = document.getElementById('stage');
+var deckEl = document.getElementById('deck');
+var single = document.getElementById('single');
+var cardEl = document.getElementById('card');
+var cv     = document.getElementById('scratch');
+var ctx    = cv.getContext('2d');
+
+var W=0, H=0, cardW=0, cardH=0, dpr=1, spacing=0, STEP=60;
+
+/* ============ dibujo de carta ============ */
+function paintCard(el, rIdx, suitKey){
+  var su = SUITS[suitKey], rk = RANKS[rIdx], html = '';
+  html += '<div class="idx tl" style="color:'+su.c+'"><span class="r" style="font-size:.105em">'+rk
+       +  '</span><span class="s" style="font-size:.082em">'+su.g+'</span></div>'
+       +  '<div class="idx br" style="color:'+su.c+'"><span class="r" style="font-size:.105em">'+rk
+       +  '</span><span class="s" style="font-size:.082em">'+su.g+'</span></div>';
+
+  if (rk === 'A'){
+    html += '<div class="ace"><span style="font-size:.30em;color:'+su.c+'">'+su.g+'</span></div>';
+  } else if (rk==='J' || rk==='Q' || rk==='K'){
+    html += '<div class="court"><span class="L" style="font-size:.34em;color:'+su.c+'">'+rk
+         +  '</span><span class="G" style="font-size:.15em;color:'+su.c+'">'+su.g+'</span></div>';
+  } else {
+    var p = PIPS[rk], o = '';
+    for (var i=0;i<p.length;i++)
+      o += '<span class="pip'+(p[i][2]?' f':'')+'" style="left:'+p[i][0]+'%;top:'+p[i][1]
+        +  '%;font-size:.125em;color:'+su.c+'">'+su.g+'</span>';
+    html += '<div class="pips">'+o+'</div>';
+  }
+  el.innerHTML = html;
+}
+
+/* ============ carrusel ============ */
+var POOL = 9, HALF = (POOL-1)/2;
+var slotEls = [], slotCards = [], slotIdx = [];
+var pos = 0;
+
+function buildPool(){
+  deckEl.innerHTML = '';
+  slotEls = []; slotCards = []; slotIdx = [];
+  for (var k=0;k<POOL;k++){
+    var d = document.createElement('div'); d.className = 'slot';
+    var c = document.createElement('div'); c.className = 'card';
+    d.appendChild(c); deckEl.appendChild(d);
+    slotEls.push(d); slotCards.push(c); slotIdx.push(-1);
+  }
+}
+
+function sizeCards(){
+  for (var k=0;k<POOL;k++){
+    slotCards[k].style.width = cardW+'px';
+    slotCards[k].style.height = cardH+'px';
+    slotCards[k].style.fontSize = cardH+'px';
+  }
+  cardEl.style.width = cardW+'px';
+  cardEl.style.height = cardH+'px';
+  cardEl.style.fontSize = cardH+'px';
+}
+
+function wrap(i){ return ((i % N) + N) % N; }
+
+function drawDeck(){
+  var base = Math.round(pos);
+  for (var k=0;k<POOL;k++){
+    var off = k - HALF;
+    var ci = wrap(base + off);
+    if (slotIdx[k] !== ci){ paintCard(slotCards[k], deck[ci].r, deck[ci].s); slotIdx[k] = ci; }
+    var d  = (base + off) - pos;
+    var ad = Math.abs(d);
+    var sc = Math.max(0.55, 1 - ad*0.085 - ad*ad*0.006);
+    var op = Math.max(0, 1 - Math.pow(ad/(HALF+0.35), 1.7));
+    var el = slotEls[k];
+    el.style.transform = 'translate(-50%,-50%) translateX('+(d*spacing).toFixed(2)+'px) '
+                       + 'scale('+sc.toFixed(4)+') rotate('+(d*2.4).toFixed(2)+'deg)';
+    el.style.opacity = op.toFixed(3);
+    el.style.zIndex = String(100 - Math.round(ad*10));
+  }
+}
+
+var anim = null;
+function stopAnim(){ if (anim){ cancelAnimationFrame(anim); anim = null; } }
+
+function glideTo(target, dur){
+  stopAnim();
+  var from = pos, dist = target - from, t0 = performance.now();
+  function step(){
+    var p = (performance.now() - t0)/dur;
+    if (!(p > 0)) p = 0;
+    if (p > 1) p = 1;
+    var e = 1 - Math.pow(1 - p, 3);
+    pos = from + dist*e;
+    drawDeck();
+    if (p < 1) anim = requestAnimationFrame(step);
+    else { anim = null; pos = wrap(Math.round(target)); drawDeck(); }
+  }
+  anim = requestAnimationFrame(step);
+}
+
+/* ============ capa de raspado ============ */
+var sumX = 0, sumY = 0, nPts = 0;
+var bloom = false, bloomT0 = 0, bloomRAF = null, bcx = 0, bcy = 0;
+
+function paintCover(reset){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0,0,W,H);
+  cv.style.opacity = '1';
+  if (reset !== false){
+    sumX = sumY = nPts = 0;
+    bloom = false;
+    if (bloomRAF){ cancelAnimationFrame(bloomRAF); bloomRAF = null; }
+  }
+}
+
+/* pincel suave */
+function stamp(x,y,r,strength){
+  var g = ctx.createRadialGradient(x,y,r*0.25,x,y,r);
+  g.addColorStop(0,   'rgba(0,0,0,'+strength+')');
+  g.addColorStop(0.55,'rgba(0,0,0,'+(strength*0.72)+')');
+  g.addColorStop(0.82,'rgba(0,0,0,'+(strength*0.26)+')');
+  g.addColorStop(1,   'rgba(0,0,0,0)');
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x,y,r,0,6.2831853); ctx.fill();
+}
+
+function scratch(x0,y0,x1,y1){
+  if (state !== 'armed') return;
+  if (!isFinite(x0) || !isFinite(y0) || !isFinite(x1) || !isFinite(y1)) return;
+  var r = Math.max(30, Math.min(W,H)*0.082);
+  var dx = x1-x0, dy = y1-y0;
+  var dist = Math.sqrt(dx*dx + dy*dy);
+  var steps = Math.max(1, Math.ceil(dist/(r*0.3)));
+  for (var i=1;i<=steps;i++){
+    var t = i/steps;
+    stamp(x0+dx*t, y0+dy*t, r, 0.85);
+  }
+  sumX += x1; sumY += y1; nPts++;
+  if (!bloom) startBloom(x1, y1);
+}
+
+/* desde el primer toque se va abriendo, hasta la carta entera en 2s */
+function startBloom(x,y){
+  bloom = true; bcx = x; bcy = y;
+  clearHold();                       /* el reinicio no debe cortar la apertura */
+  bloomT0 = performance.now();
+  bloomRAF = requestAnimationFrame(bloomStep);
+}
+
+var BLOOM_MS = 4000;
+
+function bloomStep(){
+  /* un solo reloj: nunca el timestamp de requestAnimationFrame, que puede
+     venir de otro origen de tiempo y dar una resta negativa */
+  var p = (performance.now() - bloomT0)/BLOOM_MS;
+  if (!(p > 0)) p = 0;
+  if (p > 1) p = 1;
+
+  /* el centro sigue de a poco la zona que se esta raspando */
+  var tx = nPts ? sumX/nPts : bcx, ty = nPts ? sumY/nPts : bcy;
+  if (isFinite(tx) && isFinite(ty)){ bcx += (tx - bcx)*0.06; bcy += (ty - bcy)*0.06; }
+  if (!isFinite(bcx)) bcx = W/2;
+  if (!isFinite(bcy)) bcy = H/2;
+
+  /* alcanza justo hasta la esquina mas lejana */
+  var far = Math.max(
+    Math.sqrt(bcx*bcx + bcy*bcy),
+    Math.sqrt((W-bcx)*(W-bcx) + bcy*bcy),
+    Math.sqrt(bcx*bcx + (H-bcy)*(H-bcy)),
+    Math.sqrt((W-bcx)*(W-bcx) + (H-bcy)*(H-bcy))
+  ) * 1.04;
+
+  var R0 = Math.max(20, Math.min(W,H)*0.055);
+  var R  = R0 + (far - R0)*Math.pow(p, 1.10);
+  if (!isFinite(R) || R < 1) R = 1;
+
+  /* si el navegador rechazara algun valor, se completa el descubrimiento
+     en vez de dejar la carta tapada */
+  try{
+    var g = ctx.createRadialGradient(bcx,bcy,R*0.26,bcx,bcy,R);
+    g.addColorStop(0,   'rgba(0,0,0,0.15)');
+    g.addColorStop(0.50,'rgba(0,0,0,0.090)');
+    g.addColorStop(0.85,'rgba(0,0,0,0.030)');
+    g.addColorStop(1,   'rgba(0,0,0,0)');
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(bcx,bcy,R,0,6.2831853); ctx.fill();
+  }catch(err){ p = 1; }
+
+  if (p > 0.88){
+    var q = (p - 0.88)/0.12;
+    cv.style.opacity = String(Math.max(0, 1 - q*q*(3 - 2*q)));
+  }
+
+  if (p < 1) bloomRAF = requestAnimationFrame(bloomStep);
+  else { bloomRAF = null; cv.classList.remove('on'); state = 'revealed'; }
+}
+
+/* ============ estados ============ */
+/* deck | black (espera gesto secreto) | armed (se puede raspar) | revealed */
+var state = 'deck';
+var pendingRank = -1;
+
+function goDeck(){
+  stopAnim();
+  if (bloomRAF){ cancelAnimationFrame(bloomRAF); bloomRAF = null; }
+  bloom = false; sumX = sumY = nPts = 0;
+  state = 'deck'; pendingRank = -1;
+  cv.classList.remove('on'); cv.style.opacity = '1';
+  single.classList.remove('on');
+  deckEl.classList.remove('off');
+  drawDeck();
+}
+
+function goBlackTrick(){
+  state = 'black'; pendingRank = -1;
+  deckEl.classList.add('off');
+  single.classList.remove('on');
+  cardEl.innerHTML = '';
+  paintCover(true);
+  cv.classList.add('on');
+  keepAwake();
+}
+
+function goBlackHonest(){
+  state = 'armed'; pendingRank = -1;
+  var ci = wrap(Math.round(pos));
+  paintCard(cardEl, deck[ci].r, deck[ci].s);
+  deckEl.classList.add('off');
+  single.classList.add('on');
+  paintCover(true);
+  cv.classList.add('on');
+  keepAwake();
+}
+
+function arm(rIdx, suitKey){
+  paintCard(cardEl, rIdx, suitKey);
+  deckEl.classList.add('off');
+  single.classList.add('on');
+  paintCover(true);               // tapa negra identica: el cambio no se nota
+  state = 'armed';
+}
+
+var wl = null;
+function keepAwake(){
+  try{
+    if (navigator.wakeLock && !wl)
+      navigator.wakeLock.request('screen').then(function(l){ wl = l; }, function(){});
+  }catch(e){}
+}
+
+/* ============ layout ============ */
+function layout(){
+  W = stage.clientWidth; H = stage.clientHeight;
+  var ar = 0.705;
+  cardH = Math.min(H*0.78, (W*0.80)/ar);
+  cardW = cardH*ar;
+  spacing = cardW*0.46;
+  STEP = Math.max(30, cardW*0.32);
+  sizeCards();
+
+  dpr = Math.min(window.devicePixelRatio||1, 2.5);
+  var keep = (state === 'black' || state === 'armed');
+  cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  if (keep) paintCover(false);
+  drawDeck();
+}
+
+/* ============ gestos ============ */
+var down=false, pid=null, sx=0, sy=0, lx=0, ly=0, px=0, pt=0, vel=0, startPos=0, moved=0;
+var holdTimer=null, swallowUp=false;
+
+function clearHold(){ if (holdTimer){ clearTimeout(holdTimer); holdTimer=null; } }
+
+stage.addEventListener('pointerdown', function(e){
+  e.preventDefault();
+  if (down) return;
+  down = true; pid = e.pointerId;
+  try{ stage.setPointerCapture(pid); }catch(err){}
+
+  stopAnim();
+  moved = 0; swallowUp = false; vel = 0;
+  sx = lx = px = e.clientX; sy = ly = e.clientY;
+  pt = performance.now();
+  startPos = pos;
+
+  clearHold();
+  if (state === 'deck'){
+    /* mantener 2s -> modo magia */
+    holdTimer = setTimeout(function(){
+      holdTimer = null; swallowUp = true; goBlackTrick();
+    }, 2000);
+  } else if (state === 'black' || state === 'revealed') {
+    /* mantener 2s en cualquier parte -> reiniciar.
+       Nunca en 'armed': ahi el celular esta en manos del espectador y un
+       pulgar apoyado sin querer dejaria el mazo a la vista. */
+    holdTimer = setTimeout(function(){
+      holdTimer = null; swallowUp = true; goDeck();
+    }, 2000);
+  }
+
+  if (state === 'black') pendingRank = rankFromPoint(sx, sy);
+}, {passive:false});
+
+stage.addEventListener('pointermove', function(e){
+  if (!down || e.pointerId !== pid) return;
+  e.preventDefault();
+  var x = e.clientX, y = e.clientY, now = performance.now();
+  moved = Math.max(moved, Math.abs(x-sx) + Math.abs(y-sy));
+  if (moved > 14) clearHold();
+
+  if (state === 'deck'){
+    if (Math.abs(x-sx) > 6){
+      pos = startPos + (sx - x)/STEP;
+      drawDeck();
+    }
+    var dt = now - pt;
+    if (dt > 12){ vel = ((px - x)/STEP) / dt * 16.7; px = x; pt = now; }
+  } else if (state === 'armed' && !swallowUp){
+    scratch(lx, ly, x, y);
+  }
+  lx = x; ly = y;
+}, {passive:false});
+
+function rankFromPoint(x,y){
+  var col = x < W/3 ? 0 : (x < 2*W/3 ? 1 : 2);
+  if (col === 2) return 8 + Math.max(0, Math.min(4, Math.floor(y/(H/5))));
+  return col*4 + Math.max(0, Math.min(3, Math.floor(y/(H/4))));
+}
+function suitFromPoint(x,y){
+  var left = x < W/2, top = y < H/2;
+  if (top) return left ? 'H' : 'D';   // corazones / diamantes
+  return     left ? 'S' : 'C';        // picas / trebol
+}
+
+function up(e){
+  if (!down || (e.pointerId !== undefined && e.pointerId !== pid)) return;
+  down = false; pid = null;
+  var hadHold = !!holdTimer;
+  clearHold();
+
+  if (swallowUp){ swallowUp = false; return; }
+
+  var x = (e && e.clientX !== undefined) ? e.clientX : lx;
+  var y = (e && e.clientY !== undefined) ? e.clientY : ly;
+
+  if (state === 'deck'){
+    if (moved <= 14 && hadHold){
+      goBlackHonest();                       /* toque corto -> modo honesto */
+    } else {
+      var v = Math.max(-9, Math.min(9, vel));
+      var target = Math.round(pos + v*3.1);
+      glideTo(target, Math.min(760, 240 + Math.abs(target-pos)*58));
+    }
+    return;
+  }
+
+  if (state === 'black' && pendingRank >= 0){
+    arm(pendingRank, suitFromPoint(x,y));    /* cierra el gesto secreto */
+    pendingRank = -1;
+    return;
+  }
+
+  if (state === 'armed' && moved <= 14 && !hadHold) scratch(x, y, x+0.6, y+0.6);
+}
+stage.addEventListener('pointerup', up, {passive:false});
+stage.addEventListener('pointercancel', up, {passive:false});
+
+/* ============ bloqueos ============ */
+document.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+document.addEventListener('gesturestart', function(e){ e.preventDefault(); });
+document.addEventListener('dblclick', function(e){ e.preventDefault(); });
+document.addEventListener('touchmove', function(e){ e.preventDefault(); }, {passive:false});
+
+/* ============ funcionar sin internet ============ */
+if ('serviceWorker' in navigator){
+  window.addEventListener('load', function(){
+    try{ navigator.serviceWorker.register('sw.js').catch(function(){}); }catch(e){}
+  });
+}
+
+/* ============ arranque ============ */
+window.addEventListener('resize', layout);
+window.addEventListener('orientationchange', function(){ setTimeout(layout, 180); });
+buildPool();
+layout();
+goDeck();
+
+})();
+</script>
+</body>
+</html>
