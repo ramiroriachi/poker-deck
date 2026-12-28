@@ -45,10 +45,10 @@
   .court .L{font-weight:600;line-height:.88;letter-spacing:-.03em}
   .court .G{line-height:1}
 
-  .joker{position:absolute;inset:14% 10% 14% 10%;display:flex;flex-direction:column;
-         align-items:center;justify-content:center;gap:.055em}
-  .joker .w{font-weight:600;letter-spacing:.09em;line-height:1;text-indent:.09em}
-  .joker .st{line-height:1}
+  .joker{position:absolute;inset:11% 9% 11% 9%;display:flex;flex-direction:column;
+         align-items:center;justify-content:center;gap:.028em}
+  .joker .fig{width:70%;height:auto;display:block}
+  .joker .w{font-weight:600;letter-spacing:.11em;line-height:1;text-indent:.11em}
   .ace{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 
   #scratch{position:absolute;inset:0;width:100%;height:100%;display:none}
@@ -92,6 +92,29 @@ var PIPS = {
 
 var JOKER = 13;                 /* indice de valor reservado para el comodin */
 
+/* Bufon original: gorro de tres puntas con cascabeles, cara y gorguera. */
+var JOKER_FIG =
+'<svg class="fig" viewBox="0 0 100 126" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
++ '<path d="M48 64C34 60 20 50 13 35C26 42 40 50 52 58Z" fill="#c8102e"/>'
++ '<path d="M42 58C44 42 46 28 50 17C54 28 56 42 58 58Z" fill="#17171a"/>'
++ '<path d="M52 64C66 60 80 50 87 35C74 42 60 50 48 58Z" fill="#c8102e"/>'
++ '<circle cx="13" cy="32" r="4.6" fill="#17171a"/>'
++ '<circle cx="50" cy="14" r="5" fill="#c8102e"/>'
++ '<circle cx="87" cy="32" r="4.6" fill="#17171a"/>'
++ '<path d="M27 62Q50 52 73 62L73 70Q50 60 27 70Z" fill="#17171a"/>'
++ '<circle cx="29" cy="86" r="4.2" fill="#f6f1e6" stroke="#17171a" stroke-width="2"/>'
++ '<circle cx="71" cy="86" r="4.2" fill="#f6f1e6" stroke="#17171a" stroke-width="2"/>'
++ '<circle cx="50" cy="86" r="20" fill="#f6f1e6" stroke="#17171a" stroke-width="2"/>'
++ '<circle cx="42" cy="82" r="2.8" fill="#17171a"/>'
++ '<path d="M54 82Q58 78.5 62 82" fill="none" stroke="#17171a" stroke-width="2" stroke-linecap="round"/>'
++ '<circle cx="50" cy="89.5" r="1.9" fill="#c8102e"/>'
++ '<path d="M42 94Q50 101 58 94" fill="none" stroke="#17171a" stroke-width="2" stroke-linecap="round"/>'
++ '<path d="M26 105Q50 97 74 105Q66 116 58 106Q50 117 42 106Q34 116 26 105Z" fill="#c8102e"/>'
++ '<circle cx="34" cy="115" r="3" fill="#17171a"/>'
++ '<circle cx="50" cy="116" r="3" fill="#17171a"/>'
++ '<circle cx="66" cy="115" r="3" fill="#17171a"/>'
++ '</svg>';
+
 var deck = [];
 for (var s=0; s<ORDER.length; s++)
   for (var r=0; r<13; r++) deck.push({r:r, s:ORDER[s]});
@@ -114,10 +137,8 @@ function paintCard(el, rIdx, suitKey){
     el.innerHTML =
       '<div class="idx tl" style="color:#c8102e"><span class="r" style="font-size:.085em">\u2605</span></div>'
     + '<div class="idx br" style="color:#c8102e"><span class="r" style="font-size:.085em">\u2605</span></div>'
-    + '<div class="joker" style="color:#c8102e">'
-    +   '<span class="st" style="font-size:.072em">\u2605</span>'
-    +   '<span class="w" style="font-size:.093em">JOKER</span>'
-    +   '<span class="st" style="font-size:.072em">\u2605</span>'
+    + '<div class="joker" style="color:#c8102e">' + JOKER_FIG
+    +   '<span class="w" style="font-size:.082em">JOKER</span>'
     + '</div>';
     return;
   }

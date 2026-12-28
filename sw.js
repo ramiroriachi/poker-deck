@@ -1,6 +1,6 @@
 /* Guarda la app en el celular para que funcione sin internet,
    y la mantiene al dia sola cuando hay conexion. */
-var CACHE = 'poker-deck-v3';
+var CACHE = 'poker-deck-v4';
 var ASSETS = ['./', './index.html', './manifest.webmanifest',
               './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
